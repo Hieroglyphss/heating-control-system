@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Графіки температури</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .back-button {
+            background: white;
+            color: #667eea;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        .back-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .main-container {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+        }
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .chart-wrapper {
+            position: relative;
+            height: 500px;
+        }
+        .controls-panel {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            height: fit-content;
+        }
+        .control-group {
+            margin-bottom: 25px;
+        }
+        .control-group h3 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #333;
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 10px;
+        }
+        .radio-group, .checkbox-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .radio-item, .checkbox-item {
+            display: flex;
+            align-items: center;
+            padding: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .radio-item:hover, .checkbox-item:hover {
+            background: #f8f9fa;
+        }
+        input[type="radio"], input[type="checkbox"] {
+            margin-right: 10px;
+            cursor: pointer;
+            width: 18px;
+            height: 18px;
+        }
+        .color-indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 10px;
+            border: 2px solid white;
+            box-shadow: 0 0 3px rgba(0,0,0,0.3);
+        }
+        .clear-button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #ff6b6b 0%, #ff8787 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .clear-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(255, 107, 107, 0.4);
+        }
+        .stats {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .stat-label {
+            color: #666;
+        }
+        .stat-value {
+            font-weight: bold;
+            color: #333;
+        }
+        @media (max-width: 1024px) {
+            .main-container {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Графіки температури в реальному часі</h1>
+            <a href="/" class="back-button">← Назад до керування</a>
+        </div>
+        
+        <div class="main-container">
+            <div class="chart-container">
+                <h2 id="chart-title">Кімната 1</h2>
+                <div class="chart-wrapper">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="controls-panel">
+                <div class="control-group">
+                    <h3>📍 Вибір кімнати</h3>
+                    <div class="radio-group" id="room-selector">
+                        <label class="radio-item">
+                            <input type="radio" name="room" value="1" checked>
+                            <span>Кімната 1</span>
+                        </label>
+                        <label class="radio-item">
+                            <input type="radio" name="room" value="2">
+                            <span>Кімната 2</span>
+                        </label>
+                        <label class="radio-item">
+                            <input type="radio" name="room" value="3">
+                            <span>Кімната 3</span>
+                        </label>
+                        <label class="radio-item">
+                            <input type="radio" name="room" value="all">
+                            <span>Всі кімнати (середні)</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>📈 Відображення ліній</h3>
+                    <div class="checkbox-group" id="line-selector">
+                        <label class="checkbox-item">
+                            <input type="checkbox" value="avg" checked>
+                            <span class="color-indicator" style="background: black;"></span>
+                            <span>Середня</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" value="sensor1" checked>
+                            <span class="color-indicator" style="background: #ff6384;"></span>
+                            <span>Датчик 1</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" value="sensor2" checked>
+                            <span class="color-indicator" style="background: #36a2eb;"></span>
+                            <span>Датчик 2</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" value="sensor3" checked>
+                            <span class="color-indicator" style="background: #4bc0c0;"></span>
+                            <span>Датчик 3</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" value="sensor4" checked>
+                            <span class="color-indicator" style="background: #ff9f40;"></span>
+                            <span>Датчик 4</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>📊 Статистика</h3>
+                    <div class="stats" id="stats">
+                        <div class="stat-item">
+                            <span class="stat-label">Точок даних:</span>
+                            <span class="stat-value" id="stat-points">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Час запису:</span>
+                            <span class="stat-value" id="stat-time">0 сек</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Мін. темп.:</span>
+                            <span class="stat-value" id="stat-min">--</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Макс. темп.:</span>
+                            <span class="stat-value" id="stat-max">--</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <button class="clear-button" onclick="clearHistory()">
+                    🗑️ Очистити історію
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let chart;
+        let currentRoom = '1';
+        let visibleLines = {
+            avg: true,
+            sensor1: true,
+            sensor2: true,
+            sensor3: true,
+            sensor4: true
+        };
+        
+        // Ініціалізація графіка
+        const ctx = document.getElementById('tempChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Середня',
+                        data: [],
+                        borderColor: 'black',
+                        backgroundColor: 'rgba(0, 0, 0, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHitRadius: 10
+                    },
+                    {
+                        label: 'Датчик 1',
+                        data: [],
+                        borderColor: '#ff6384',
+                        backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHitRadius: 10
+                    },
+                    {
+                        label: 'Датчик 2',
+                        data: [],
+                        borderColor: '#36a2eb',
+                        backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHitRadius: 10
+                    },
+                    {
+                        label: 'Датчик 3',
+                        data: [],
+                        borderColor: '#4bc0c0',
+                        backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHitRadius: 10
+                    },
+                    {
+                        label: 'Датчик 4',
+                        data: [],
+                        borderColor: '#ff9f40',
+                        backgroundColor: 'rgba(255, 159, 64, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHitRadius: 10
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: {
+                    mode: 'nearest',
+                    axis: 'x',
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'top',
+                    },
+                    tooltip: {
+                        enabled: true,
+                        mode: 'index',
+                        intersect: false,
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Час (секунди)'
+                        },
+                        ticks: {
+                            maxTicksLimit: 10
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Температура (°C)'
+                        },
+                        beginAtZero: false
+                    }
+                }
+            }
+        });
+        
+        // Оновлення графіка
+        async function updateChart() {
+            try {
+                const response = await fetch('/api/history');
+                const history = await response.json();
+                
+                if (!history.time || history.time.length === 0) {
+                    return;
+                }
+                
+                // Оновлюємо статистику
+                updateStats(history);
+                
+                // Оновлюємо дані графіка
+                const timeLabels = history.time.map(t => t.toFixed(1));
+                chart.data.labels = timeLabels;
+                
+                if (currentRoom === 'all') {
+                    // Режим "всі кімнати" - показуємо тільки середні
+                    const rooms = Object.keys(history.rooms);
+                    chart.data.datasets.forEach((dataset, index) => {
+                        if (index < rooms.length) {
+                            const roomId = rooms[index];
+                            dataset.data = history.rooms[roomId].avg;
+                            dataset.label = `Кімната ${roomId}`;
+                            dataset.hidden = false;
+                        } else {
+                            dataset.hidden = true;
+                        }
+                    });
+                } else {
+                    // Одна кімната - показуємо всі датчики
+                    const roomData = history.rooms[currentRoom];
+                    if (roomData) {
+                        chart.data.datasets[0].data = roomData.avg;
+                        chart.data.datasets[0].label = 'Середня';
+                        chart.data.datasets[0].hidden = !visibleLines.avg;
+                        
+                        for (let i = 0; i < 4; i++) {
+                            chart.data.datasets[i + 1].data = roomData.sensors[i];
+                            chart.data.datasets[i + 1].label = `Датчик ${i + 1}`;
+                            chart.data.datasets[i + 1].hidden = !visibleLines[`sensor${i + 1}`];
+                        }
+                    }
+                }
+                
+                chart.update('none');
+                
+            } catch (error) {
+                console.error('Error updating chart:', error);
+            }
+        }
+        
+        function updateStats(history) {
+            const points = history.time.length;
+            const duration = points > 0 ? history.time[history.time.length - 1] : 0;
+            
+            document.getElementById('stat-points').textContent = points;
+            document.getElementById('stat-time').textContent = `${duration.toFixed(0)} сек`;
+            
+            if (currentRoom !== 'all' && history.rooms[currentRoom]) {
+                const roomData = history.rooms[currentRoom];
+                const allTemps = [
+                    ...roomData.avg,
+                    ...roomData.sensors.flat()
+                ];
+                
+                if (allTemps.length > 0) {
+                    const min = Math.min(...allTemps);
+                    const max = Math.max(...allTemps);
+                    document.getElementById('stat-min').textContent = `${min.toFixed(1)}°C`;
+                    document.getElementById('stat-max').textContent = `${max.toFixed(1)}°C`;
+                }
+            } else if (currentRoom === 'all') {
+                const allTemps = Object.values(history.rooms)
+                    .flatMap(room => room.avg);
+                
+                if (allTemps.length > 0) {
+                    const min = Math.min(...allTemps);
+                    const max = Math.max(...allTemps);
+                    document.getElementById('stat-min').textContent = `${min.toFixed(1)}°C`;
+                    document.getElementById('stat-max').textContent = `${max.toFixed(1)}°C`;
+                }
+            }
+        }
+        
+        // Обробники подій
+        document.querySelectorAll('input[name="room"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                currentRoom = e.target.value;
+                const title = currentRoom === 'all' 
+                    ? 'Всі кімнати (середні температури)' 
+                    : `Кімната ${currentRoom}`;
+                document.getElementById('chart-title').textContent = title;
+                
+                // Ховаємо чекбокси датчиків для режиму "всі кімнати"
+                const lineSelector = document.getElementById('line-selector');
+                if (currentRoom === 'all') {
+                    lineSelector.style.display = 'none';
+                } else {
+                    lineSelector.style.display = 'flex';
+                }
+                
+                updateChart();
+            });
+        });
+        
+        document.querySelectorAll('#line-selector input[type="checkbox"]').forEach(checkbox => {
+            checkbox.addEventListener('change', (e) => {
+                visibleLines[e.target.value] = e.target.checked;
+                updateChart();
+            });
+        });
+        
+        async function clearHistory() {
+            if (confirm('Ви впевнені, що хочете очистити всю історію даних?')) {
+                await fetch('/api/clear_history', { method: 'POST' });
+                updateChart();
+            }
+        }
+        
+        // Оновлення кожну секунду
+        setInterval(updateChart, 1000);
+        
+        // Початкове завантаження
+        updateChart();
+        
+        socket.on('connect', () => {
+            console.log('Connected to server');
+        });
+    </script>
+</body>
+</html>
