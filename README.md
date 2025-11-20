@@ -1,11 +1,3 @@
-Структура проекту:
-├── simulation.py          # Фізична модель та PID-регулятор
-├── app.py                 # Flask сервер та API
-├── templates/
-│   ├── index.html        # Головний інтерфейс з heatmap
-│   └── graphs.html       # Візуалізація історії
-├── requirements.txt      # Залежності Python
-└── README.md            # Документація
 Ключові модулі:
 А.1 simulation.py (618 рядків)
 Реалізація PID-регулятора, моделювання теплових процесів 
